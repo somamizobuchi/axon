@@ -51,8 +51,7 @@ class ITask : public ILifecycle {
  * Template specialization happens at compile time in each translation unit.
  * The interface (ITask) is non-templated, so plugin boundaries remain ABI-safe.
  */
-template<typename DataType = void>
-class Task : public ITask {
+template <typename DataType = void> class Task : public ITask {
   public:
     /**
      * @brief Construct a task with a name
@@ -60,25 +59,24 @@ class Task : public ITask {
      * @param inputCapacity Capacity of input queue (default 256)
      */
     explicit Task(const std::string &name, size_t inputCapacity = 256)
-        : _id(_nextId.fetch_add(1, std::memory_order_relaxed))
-        , _name(name)
-        , _state(LifecycleState::Created)
-        , _inputQueue(inputCapacity) {
-    }
+        : _id(_nextId.fetch_add(1, std::memory_order_relaxed)), _name(name),
+          _state(LifecycleState::Created), _inputQueue(inputCapacity) {}
 
     virtual ~Task() = default;
 
     // ILifecycle interface
     std::expected<void, std::error_code> initialize() override {
         LifecycleState expected = LifecycleState::Created;
-        if (!_state.compare_exchange_strong(expected, LifecycleState::Initialized,
+        if (!_state.compare_exchange_strong(expected,
+                                            LifecycleState::Initialized,
                                             std::memory_order_acq_rel)) {
             return std::unexpected(make_error_code(ErrorCode::InvalidState));
         }
 
         if (!onInitialize()) {
             _state.store(LifecycleState::Failed, std::memory_order_release);
-            return std::unexpected(make_error_code(ErrorCode::InitializationFailed));
+            return std::unexpected(
+                make_error_code(ErrorCode::InitializationFailed));
         }
 
         return {};
@@ -86,7 +84,8 @@ class Task : public ITask {
 
     bool isInitialized() const noexcept override {
         auto state = _state.load(std::memory_order_acquire);
-        return state != LifecycleState::Created && state != LifecycleState::Failed;
+        return state != LifecycleState::Created &&
+               state != LifecycleState::Failed;
     }
 
     std::expected<void, std::error_code> start() override {
@@ -95,9 +94,11 @@ class Task : public ITask {
                                             std::memory_order_acq_rel)) {
             // Allow restart from stopped state
             expected = LifecycleState::Stopped;
-            if (!_state.compare_exchange_strong(expected, LifecycleState::Running,
+            if (!_state.compare_exchange_strong(expected,
+                                                LifecycleState::Running,
                                                 std::memory_order_acq_rel)) {
-                return std::unexpected(make_error_code(ErrorCode::InvalidState));
+                return std::unexpected(
+                    make_error_code(ErrorCode::InvalidState));
             }
         }
 
@@ -115,7 +116,8 @@ class Task : public ITask {
     }
 
     bool isRunning() const noexcept override {
-        return _state.load(std::memory_order_acquire) == LifecycleState::Running;
+        return _state.load(std::memory_order_acquire) ==
+               LifecycleState::Running;
     }
 
     void shutdown() override {
@@ -133,20 +135,15 @@ class Task : public ITask {
     }
 
     bool isShutdown() const noexcept override {
-        return _state.load(std::memory_order_acquire) == LifecycleState::CleanedUp;
+        return _state.load(std::memory_order_acquire) ==
+               LifecycleState::CleanedUp;
     }
 
-    uint64_t getId() const noexcept override {
-        return _id;
-    }
+    uint64_t getId() const noexcept override { return _id; }
 
-    const std::string &getName() const noexcept override {
-        return _name;
-    }
+    const std::string &getName() const noexcept override { return _name; }
 
-    void setName(const std::string &name) override {
-        _name = name;
-    }
+    void setName(const std::string &name) override { _name = name; }
 
     // ITask interface
     LifecycleState getState() const noexcept override {
@@ -195,9 +192,7 @@ class Task : public ITask {
      * @brief Check if input queue has pending data
      * @return true if data is available
      */
-    bool hasInputData() const noexcept {
-        return !_inputQueue.isEmpty();
-    }
+    bool hasInputData() const noexcept { return !_inputQueue.isEmpty(); }
 
     /**
      * @brief Get approximate number of items in input queue
@@ -235,9 +230,7 @@ class Task : public ITask {
      * @brief Access the input queue directly
      * @return Reference to the input queue
      */
-    SPSCQueue<DataType> &getInputQueue() noexcept {
-        return _inputQueue;
-    }
+    SPSCQueue<DataType> &getInputQueue() noexcept { return _inputQueue; }
 
     const SPSCQueue<DataType> &getInputQueue() const noexcept {
         return _inputQueue;
@@ -253,14 +246,11 @@ class Task : public ITask {
 };
 
 // Template specialization for Task<void> - no data processing
-template<>
-class Task<void> : public ITask {
+template <> class Task<void> : public ITask {
   public:
     explicit Task(const std::string &name, size_t = 256)
-        : _id(_nextId.fetch_add(1, std::memory_order_relaxed))
-        , _name(name)
-        , _state(LifecycleState::Created) {
-    }
+        : _id(_nextId.fetch_add(1, std::memory_order_relaxed)), _name(name),
+          _state(LifecycleState::Created) {}
 
     virtual ~Task<void>() = default;
 
@@ -297,7 +287,6 @@ class Task<void> : public ITask {
 // Template static member initialization
 // ============================================================================
 
-template<typename DataType>
-std::atomic<uint64_t> Task<DataType>::_nextId{0};
+template <typename DataType> std::atomic<uint64_t> Task<DataType>::_nextId{0};
 
 } // namespace axon

@@ -93,11 +93,11 @@ class PluginException : public std::runtime_error {
  * @brief Base class for plugins with metadata support
  *
  * PluginBase<T> extends Task<T> with the IPlugin interface, enabling plugins
- * to provide metadata (version, author, description) while maintaining type-safe
- * data processing.
+ * to provide metadata (version, author, description) while maintaining
+ * type-safe data processing.
  *
- * Use PluginBase<YourDataType> as the base class for plugins that need metadata,
- * and register them with AXON_PLUGIN_ENTRY_WITH_METADATA macro.
+ * Use PluginBase<YourDataType> as the base class for plugins that need
+ * metadata, and register them with AXON_PLUGIN_ENTRY_WITH_METADATA macro.
  *
  * Example:
  *   class SensorPlugin : public axon::PluginBase<SensorReading> {
@@ -129,10 +129,8 @@ class PluginBase : public Task<DataType>, public IPlugin {
      * @param inputCapacity Capacity of input queue (default 256)
      */
     explicit PluginBase(const std::string &name, size_t inputCapacity = 256)
-        : Task<DataType>(name, inputCapacity),
-          _version("0.0.0"),
-          _author("Unknown"),
-          _description("") {}
+        : Task<DataType>(name, inputCapacity), _version("0.0.0"),
+          _author("Unknown"), _description("") {}
 
     virtual ~PluginBase() = default;
 
@@ -140,9 +138,7 @@ class PluginBase : public Task<DataType>, public IPlugin {
      * @brief Get the plugin version string
      * @return Version string (e.g., "1.0.0")
      */
-    const char *getPluginVersion() const noexcept override {
-        return _version;
-    }
+    const char *getPluginVersion() const noexcept override { return _version; }
 
     /**
      * @brief Get the plugin author
@@ -249,7 +245,8 @@ class PluginLoader {
 
     /**
      * @brief Create a unique_ptr-managed plugin instance
-     * @return std::unique_ptr<ITask, std::function<void(ITask*)>> with automatic cleanup
+     * @return std::unique_ptr<ITask, std::function<void(ITask*)>> with
+     * automatic cleanup
      * @throws PluginException if creation fails
      *
      * Convenience method that wraps create() to automatically manage lifetime
@@ -261,7 +258,7 @@ class PluginLoader {
      *   task->initialize();
      *   // task automatically cleaned up when unique_ptr goes out of scope
      */
-    std::unique_ptr<ITask, std::function<void(ITask*)>> createUnique();
+    std::unique_ptr<ITask, std::function<void(ITask *)>> createUnique();
 
   private:
     void *_handle;
@@ -365,18 +362,18 @@ class PluginLoader {
  *   }
  */
 #define AXON_PLUGIN_ENTRY_WITH_METADATA(PluginClass, Version, Author,          \
-                                        Description)                            \
+                                        Description)                           \
     extern "C" {                                                               \
     axon::ITask *axon_plugin_create() {                                        \
         auto *instance = new PluginClass();                                    \
-        auto *plugin = dynamic_cast<axon::IPlugin *>(instance);               \
+        auto *plugin = dynamic_cast<axon::IPlugin *>(instance);                \
         if (plugin) {                                                          \
-            /* Cast to PluginBase to call setPluginMetadata method */         \
-            /* Since instance is a PluginClass which inherits from            \
-             * PluginBase<T>, we can directly call the method */              \
-            instance->setPluginMetadata(Version, Author, Description);        \
-        }                                                                       \
+            /* Cast to PluginBase to call setPluginMetadata method */          \
+            /* Since instance is a PluginClass which inherits from             \
+             * PluginBase<T>, we can directly call the method */               \
+            instance->setPluginMetadata(Version, Author, Description);         \
+        }                                                                      \
         return instance;                                                       \
-    }                                                                           \
+    }                                                                          \
     void axon_plugin_destroy(axon::ITask *task) { delete task; }               \
     }

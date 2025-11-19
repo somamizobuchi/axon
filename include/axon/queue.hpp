@@ -45,8 +45,7 @@ class QueueException : public std::runtime_error {
  *       std::cout << *val << std::endl;
  *   }
  */
-template <typename T>
-class SPSCQueue {
+template <typename T> class SPSCQueue {
   public:
     /**
      * @brief Construct a queue with a fixed capacity
@@ -54,9 +53,7 @@ class SPSCQueue {
      * @throws QueueException if capacity is 0
      */
     explicit SPSCQueue(size_t capacity)
-        : _capacity(capacity),
-          _mask(capacity - 1),
-          _enqueueIndex(0),
+        : _capacity(capacity), _mask(capacity - 1), _enqueueIndex(0),
           _dequeueIndex(0) {
         if (capacity == 0 || (capacity & (capacity - 1)) != 0) {
             throw QueueException(
@@ -85,7 +82,7 @@ class SPSCQueue {
     bool enqueue(const T &value) {
         size_t nextIndex = (_enqueueIndex + 1) & _mask;
         if (nextIndex == _dequeueIndex.load(std::memory_order_acquire)) {
-            return false;  // Queue is full
+            return false; // Queue is full
         }
 
         auto *elem = new T(value);
@@ -102,7 +99,7 @@ class SPSCQueue {
     bool enqueue(T &&value) {
         size_t nextIndex = (_enqueueIndex + 1) & _mask;
         if (nextIndex == _dequeueIndex.load(std::memory_order_acquire)) {
-            return false;  // Queue is full
+            return false; // Queue is full
         }
 
         auto *elem = new T(std::move(value));
@@ -113,7 +110,8 @@ class SPSCQueue {
 
     /**
      * @brief Dequeue an element (consumer operation)
-     * @return Optional containing the dequeued element, or empty if queue is empty
+     * @return Optional containing the dequeued element, or empty if queue is
+     * empty
      */
     std::optional<T> dequeue() {
         T *elem = _buffer[_dequeueIndex].load(std::memory_order_acquire);
@@ -133,7 +131,8 @@ class SPSCQueue {
      * @return true if no elements are available to dequeue
      */
     bool isEmpty() const noexcept {
-        return _buffer[_dequeueIndex].load(std::memory_order_acquire) == nullptr;
+        return _buffer[_dequeueIndex].load(std::memory_order_acquire) ==
+               nullptr;
     }
 
     /**
@@ -148,7 +147,8 @@ class SPSCQueue {
     /**
      * @brief Get approximate count of elements in queue
      *
-     * @warning This is an approximation and may not be accurate in concurrent scenarios
+     * @warning This is an approximation and may not be accurate in concurrent
+     * scenarios
      * @return Estimated number of elements currently in the queue
      */
     size_t approximateSize() const noexcept {
@@ -168,10 +168,10 @@ class SPSCQueue {
 
   private:
     size_t _capacity;
-    size_t _mask;  // Bitmask for power-of-2 wrapping
+    size_t _mask; // Bitmask for power-of-2 wrapping
     std::unique_ptr<std::atomic<T *>[]> _buffer;
-    size_t _enqueueIndex;                        // Only accessed by producer
-    std::atomic<size_t> _dequeueIndex;           // Accessed by consumer
+    size_t _enqueueIndex;              // Only accessed by producer
+    std::atomic<size_t> _dequeueIndex; // Accessed by consumer
 };
 
 /**
@@ -190,8 +190,7 @@ class SPSCQueue {
  *       std::cout << *msg << std::endl;
  *   }
  */
-template <typename T>
-class MPMCQueue {
+template <typename T> class MPMCQueue {
   public:
     /**
      * @brief Construct a multi-producer/multi-consumer queue
@@ -199,10 +198,7 @@ class MPMCQueue {
      * @throws QueueException if capacity is not a positive power of 2
      */
     explicit MPMCQueue(size_t capacity)
-        : _capacity(capacity),
-          _mask(capacity - 1),
-          _size(0),
-          _enqueueIndex(0),
+        : _capacity(capacity), _mask(capacity - 1), _size(0), _enqueueIndex(0),
           _dequeueIndex(0) {
         if (capacity == 0 || (capacity & (capacity - 1)) != 0) {
             throw QueueException(
@@ -257,7 +253,8 @@ class MPMCQueue {
 
     /**
      * @brief Dequeue an element (thread-safe)
-     * @return Optional containing the dequeued element, or empty if queue is empty
+     * @return Optional containing the dequeued element, or empty if queue is
+     * empty
      */
     std::optional<T> dequeue() {
         if (_size.load(std::memory_order_acquire) == 0) {
@@ -312,11 +309,11 @@ class MPMCQueue {
 
   private:
     size_t _capacity;
-    size_t _mask;  // Bitmask for power-of-2 wrapping
+    size_t _mask; // Bitmask for power-of-2 wrapping
     std::unique_ptr<std::atomic<T *>[]> _buffer;
     std::atomic<size_t> _size;
     std::atomic<size_t> _enqueueIndex;
     std::atomic<size_t> _dequeueIndex;
 };
 
-}  // namespace axon
+} // namespace axon
