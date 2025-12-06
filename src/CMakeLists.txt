@@ -16,7 +16,7 @@ add_library(axon::axon ALIAS axon)
 target_include_directories(axon
     PUBLIC
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+        $<INSTALL_INTERFACE:include>
 )
 
 # Compiler flags for real-time performance

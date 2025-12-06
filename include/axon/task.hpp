@@ -44,9 +44,13 @@ class ITask : public ILifecycle {
  * Subclasses override protected hook methods to define custom behavior.
  *
  * Task is templated on DataType to allow type-safe data passing:
- * - Task<void> - No data (default, for backward compatibility)
- * - Task<int> - Process integers
- * - Task<MyStruct> - Process custom data types
+ * - Task<void> - No data processing (default)
+ * - Task<int> - Process integers via input queue
+ * - Task<MyStruct> - Process custom data types via input queue
+ *
+ * For Task<DataType>, subclasses manually pop data from the queue using
+ * popInput() within their onExecute() implementation. This allows flexible
+ * processing patterns: single-item, batch, or custom logic.
  *
  * Template specialization happens at compile time in each translation unit.
  * The interface (ITask) is non-templated, so plugin boundaries remain ABI-safe.
@@ -155,14 +159,7 @@ template <typename DataType = void> class Task : public ITask {
             return std::unexpected(make_error_code(ErrorCode::NotRunning));
         }
 
-        // Check if data is available before calling onExecuteTyped
-        auto data = _inputQueue.dequeue();
-        if (!data) {
-            // No data available - this is not an error for typed tasks
-            return {};
-        }
-
-        if (!onExecuteTyped(*data)) {
+        if (!onExecute()) {
             _state.store(LifecycleState::Failed, std::memory_order_release);
             return std::unexpected(make_error_code(ErrorCode::ExecutionFailed));
         }
@@ -210,21 +207,32 @@ template <typename DataType = void> class Task : public ITask {
     virtual bool onInitialize() = 0;
 
     /**
-     * @brief Execute implementation with typed data
+     * @brief Execute implementation
      *
-     * For Task<void>, data parameter is ignored.
-     * For Task<T>, data is the element from the input queue.
-     * If input queue is empty for a typed task, onExecuteTyped is not called.
+     * For Task<DataType>, subclasses should call popInput() to manually
+     * dequeue data from the input queue. This allows processing one item,
+     * multiple items, or implementing custom batching logic.
      *
-     * @param data Reference to data from queue (void for Task<void>)
      * @return true if successful, false otherwise
      */
-    virtual bool onExecuteTyped(DataType &data) = 0;
+    virtual bool onExecute() = 0;
 
     /**
      * @brief Shutdown implementation (called by stop() and cleanup())
      */
     virtual void onShutdown() = 0;
+
+    /**
+     * @brief Pop a single item from the input queue
+     *
+     * Call this method from onExecute() to manually dequeue data.
+     * Returns std::nullopt if the queue is empty.
+     *
+     * @return std::optional<DataType> containing the data, or std::nullopt if empty
+     */
+    std::optional<DataType> popInput() {
+        return _inputQueue.dequeue();
+    }
 
     /**
      * @brief Access the input queue directly

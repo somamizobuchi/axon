@@ -40,8 +40,12 @@ class IntProcessorTask : public Task<int> {
 
     bool onInitialize() override { return true; }
 
-    bool onExecuteTyped(int &value) override {
-        _lastValue = value;
+    bool onExecute() override {
+        auto value = popInput();
+        if (!value) {
+            return true; // No data, not an error
+        }
+        _lastValue = *value;
         _processedCount++;
         return true;
     }
@@ -75,8 +79,12 @@ class StructProcessorTask : public Task<TestData> {
 
     bool onInitialize() override { return true; }
 
-    bool onExecuteTyped(TestData &data) override {
-        _lastData = data;
+    bool onExecute() override {
+        auto data = popInput();
+        if (!data) {
+            return true; // No data, not an error
+        }
+        _lastData = *data;
         _processedCount++;
         return true;
     }
@@ -267,13 +275,14 @@ class MacroTestPluginSimple : public Task<void> {
 // as a plugin, but we can verify the macro doesn't break compilation
 
 /**
- * @brief Verify AXON_PLUGIN_ENTRY_TYPED macro works with Task<T>
+ * @brief Verify AXON_PLUGIN_ENTRY works with Task<T>
  */
 class MacroTestPluginTyped : public Task<int> {
   public:
     MacroTestPluginTyped() : Task<int>("MacroTestPluginTyped") {}
     bool onInitialize() override { return true; }
-    bool onExecuteTyped(int &value) override {
+    bool onExecute() override {
+        auto value = popInput();
         (void)value; // Suppress unused parameter warning
         return true;
     }
@@ -407,8 +416,12 @@ class MetadataPlugin : public axon::PluginBase<int> {
     MetadataPlugin() : axon::PluginBase<int>("MetadataPlugin") {}
 
     bool onInitialize() override { return true; }
-    bool onExecuteTyped(int& value) override {
-        _lastValue = value;
+    bool onExecute() override {
+        auto value = popInput();
+        if (!value) {
+            return true; // No data, not an error
+        }
+        _lastValue = *value;
         return true;
     }
     void onShutdown() override {}

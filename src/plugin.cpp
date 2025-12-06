@@ -77,22 +77,22 @@ PluginLoader::~PluginLoader() {
     }
 }
 
-ITask* PluginLoader::create() {
+IPlugin* PluginLoader::create() {
     if (!isValid()) {
         throw PluginException("Plugin not loaded");
     }
 
-    ITask* task = _createFunc();
-    if (!task) {
+    IPlugin* plugin = _createFunc();
+    if (!plugin) {
         throw PluginException("Plugin create function returned null");
     }
 
-    return task;
+    return plugin;
 }
 
-void PluginLoader::destroy(ITask* task) noexcept {
-    if (task && _destroyFunc) {
-        _destroyFunc(task);
+void PluginLoader::destroy(IPlugin* plugin) noexcept {
+    if (plugin && _destroyFunc) {
+        _destroyFunc(plugin);
     }
 }
 
@@ -104,18 +104,18 @@ const std::string& PluginLoader::getPath() const noexcept {
     return _path;
 }
 
-std::shared_ptr<ITask> PluginLoader::createShared() {
-    ITask* task = create();
+std::shared_ptr<IPlugin> PluginLoader::createShared() {
+    IPlugin* plugin = create();
     // Create a custom deleter that calls destroy() on this loader
-    auto deleter = [this](ITask* t) { destroy(t); };
-    return std::shared_ptr<ITask>(task, deleter);
+    auto deleter = [this](IPlugin* p) { destroy(p); };
+    return std::shared_ptr<IPlugin>(plugin, deleter);
 }
 
-std::unique_ptr<ITask, std::function<void(ITask*)>> PluginLoader::createUnique() {
-    ITask* task = create();
+std::unique_ptr<IPlugin, std::function<void(IPlugin*)>> PluginLoader::createUnique() {
+    IPlugin* plugin = create();
     // Create a custom deleter that calls destroy() on this loader
-    auto deleter = [this](ITask* t) { destroy(t); };
-    return std::unique_ptr<ITask, std::function<void(ITask*)>>(task, deleter);
+    auto deleter = [this](IPlugin* p) { destroy(p); };
+    return std::unique_ptr<IPlugin, std::function<void(IPlugin*)>>(plugin, deleter);
 }
 
 } // namespace axon

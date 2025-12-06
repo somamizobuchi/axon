@@ -27,13 +27,16 @@
 
 namespace axon {
 
+// Forward declaration
+class IPlugin;
+
 /**
  * @brief Plugin creation function signature
  *
  * All plugins must provide a function with this signature via AXON_PLUGIN_ENTRY
- * macro. The returned Task will be owned by the caller.
+ * macro. The returned IPlugin will be owned by the caller.
  */
-using PluginCreateFunc = ITask *(*)();
+using PluginCreateFunc = IPlugin *(*)();
 
 /**
  * @brief Plugin destruction function signature
@@ -41,7 +44,7 @@ using PluginCreateFunc = ITask *(*)();
  * Called to properly delete plugin instances. Ensures cleanup happens in the
  * same compilation unit that allocated the memory.
  */
-using PluginDestroyFunc = void (*)(ITask *);
+using PluginDestroyFunc = void (*)(IPlugin *);
 
 /**
  * @brief Plugin interface with metadata and query capabilities
@@ -78,6 +81,12 @@ class IPlugin {
      * @return Short description of the plugin
      */
     virtual const char *getPluginDescription() const noexcept = 0;
+
+    /**
+     * @brief Get the ITask interface for this plugin
+     * @return Pointer to ITask interface
+     */
+    virtual ITask *getTask() = 0;
 };
 
 /**
@@ -167,6 +176,12 @@ class PluginBase : public Task<DataType>, public IPlugin {
         _description = description ? description : "";
     }
 
+    /**
+     * @brief Get the ITask interface for this plugin
+     * @return Pointer to ITask interface
+     */
+    ITask *getTask() override { return static_cast<ITask *>(this); }
+
   private:
     const char *_version;
     const char *_author;
@@ -203,17 +218,17 @@ class PluginLoader {
     PluginLoader &operator=(PluginLoader &&) = default;
 
     /**
-     * @brief Create an instance of the plugin Task
-     * @return Raw pointer to newly created ITask
+     * @brief Create an instance of the plugin
+     * @return Raw pointer to newly created IPlugin
      * @throws PluginException if creation fails
      */
-    ITask *create();
+    IPlugin *create();
 
     /**
      * @brief Destroy a plugin instance
-     * @param task Pointer to task returned by create()
+     * @param plugin Pointer to plugin returned by create()
      */
-    void destroy(ITask *task) noexcept;
+    void destroy(IPlugin *plugin) noexcept;
 
     /**
      * @brief Check if plugin loaded successfully
@@ -229,7 +244,7 @@ class PluginLoader {
 
     /**
      * @brief Create a shared_ptr-managed plugin instance
-     * @return std::shared_ptr<ITask> with automatic cleanup
+     * @return std::shared_ptr<IPlugin> with automatic cleanup
      * @throws PluginException if creation fails
      *
      * Convenience method that wraps create() to automatically manage lifetime
@@ -237,15 +252,15 @@ class PluginLoader {
      *
      * Example:
      *   auto loader = axon::PluginLoader("./lib/myplugin.so");
-     *   auto task = loader.createShared();  // No manual destroy() needed
-     *   task->initialize();
-     *   // task automatically cleaned up when shared_ptr goes out of scope
+     *   auto plugin = loader.createShared();  // No manual destroy() needed
+     *   plugin->getTask()->initialize();
+     *   // plugin automatically cleaned up when shared_ptr goes out of scope
      */
-    std::shared_ptr<ITask> createShared();
+    std::shared_ptr<IPlugin> createShared();
 
     /**
      * @brief Create a unique_ptr-managed plugin instance
-     * @return std::unique_ptr<ITask, std::function<void(ITask*)>> with
+     * @return std::unique_ptr<IPlugin, std::function<void(IPlugin*)>> with
      * automatic cleanup
      * @throws PluginException if creation fails
      *
@@ -254,11 +269,11 @@ class PluginLoader {
      *
      * Example:
      *   auto loader = axon::PluginLoader("./lib/myplugin.so");
-     *   auto task = loader.createUnique();  // No manual destroy() needed
-     *   task->initialize();
-     *   // task automatically cleaned up when unique_ptr goes out of scope
+     *   auto plugin = loader.createUnique();  // No manual destroy() needed
+     *   plugin->getTask()->initialize();
+     *   // plugin automatically cleaned up when unique_ptr goes out of scope
      */
-    std::unique_ptr<ITask, std::function<void(ITask *)>> createUnique();
+    std::unique_ptr<IPlugin, std::function<void(IPlugin *)>> createUnique();
 
   private:
     void *_handle;
@@ -270,110 +285,39 @@ class PluginLoader {
 } // namespace axon
 
 /**
- * @brief Register a Task-based plugin
+ * @brief Register a PluginBase-based plugin with metadata
  *
  * Place this macro in a .cpp file to create plugin entry points.
- * The class must be a subclass of axon::Task and have a default constructor.
+ * The class must be a subclass of axon::PluginBase and have a default
+ * constructor.
  *
- * This macro works with both templated and non-templated Task subclasses:
- * - Non-templated: class MyPlugin : public axon::Task { ... };
- * - Templated: class MyPlugin : public axon::Task<MyData> { ... };
+ * This macro works with both templated and non-templated PluginBase
+ * subclasses:
  *
- * Example in myplugin.cpp:
- *   class MyPlugin : public axon::Task { ... };
- *   AXON_PLUGIN_ENTRY(MyPlugin)
+ * Example without templated data (Task<void>):
+ *   class MyPlugin : public axon::PluginBase<> { ... };
+ *   AXON_PLUGIN_ENTRY(MyPlugin, "1.0.0", "Jane Doe", "My plugin description")
  *
- *   struct SensorData { float x, y; };
- *   class SensorPlugin : public axon::Task<SensorData> { ... };
- *   AXON_PLUGIN_ENTRY(SensorPlugin)
- *
- * This creates:
- *   - axon_plugin_create() - Creates a new instance
- *   - axon_plugin_destroy() - Destroys an instance
- *
- * Note: Despite the template parameter being bound in the plugin class,
- * this macro returns ITask* which is non-templated. This maintains ABI
- * safety when plugins are loaded as shared libraries.
- */
-#define AXON_PLUGIN_ENTRY(PluginClass)                                         \
-    extern "C" {                                                               \
-    axon::ITask *axon_plugin_create() { return new PluginClass(); }            \
-    void axon_plugin_destroy(axon::ITask *task) { delete task; }               \
-    }
-
-/**
- * @brief Register a templated Task-based plugin
- *
- * This is an alias for AXON_PLUGIN_ENTRY, provided for documentation clarity
- * when creating plugins that inherit from a templated Task<DataType>.
- *
- * Example in sensor_plugin.cpp:
+ * Example with templated data:
  *   struct SensorData { float temperature; float humidity; };
- *
- *   class SensorPlugin : public axon::Task<SensorData> {
- *   protected:
- *       bool onInitialize() override { ... }
- *       bool onExecuteTyped(SensorData& data) override {
- *           std::cout << "Temp: " << data.temperature << std::endl;
- *           return true;
- *       }
- *       void onShutdown() override { ... }
- *   };
- *
- *   AXON_PLUGIN_ENTRY_TYPED(SensorPlugin)
- *
- * The macro maintains ABI safety by returning ITask* (non-templated interface)
- * even though the plugin implementation uses Task<SensorData>.
- */
-#define AXON_PLUGIN_ENTRY_TYPED(PluginClass)                                   \
-    extern "C" {                                                               \
-    axon::ITask *axon_plugin_create() { return new PluginClass(); }            \
-    void axon_plugin_destroy(axon::ITask *task) { delete task; }               \
-    }
-
-/**
- * @brief Register a plugin with metadata support
- *
- * Use this macro for plugins that inherit from PluginBase<DataType>.
- * Automatically sets the version, author, and description metadata.
- *
- * Example in sensor_plugin.cpp:
- *   struct SensorReading { float temperature; float humidity; };
- *
- *   class SensorPlugin : public axon::PluginBase<SensorReading> {
- *   protected:
- *       bool onInitialize() override { ... }
- *       bool onExecuteTyped(SensorReading& data) override { ... }
- *       void onShutdown() override { ... }
- *   };
- *
- *   AXON_PLUGIN_ENTRY_WITH_METADATA(SensorPlugin, "1.2.3", "Jane Doe",
- *       "Processes environmental sensor readings")
+ *   class SensorPlugin : public axon::PluginBase<SensorData> { ... };
+ *   AXON_PLUGIN_ENTRY(SensorPlugin, "1.2.3", "Jane Doe",
+ *                     "Sensor data processor")
  *
  * The macro creates:
  *   - axon_plugin_create() - Creates instance and sets metadata
  *   - axon_plugin_destroy() - Destroys instance properly
  *
- * Loader usage:
- *   auto task = loader.create();
- *   auto* plugin = dynamic_cast<axon::IPlugin*>(task);
- *   if (plugin) {
- *       std::cout << "Version: " << plugin->getPluginVersion() << std::endl;
- *   }
+ * Note: Despite the template parameter being bound in the plugin class,
+ * this macro returns IPlugin* which is non-templated. This maintains ABI
+ * safety when plugins are loaded as shared libraries.
  */
-#define AXON_PLUGIN_ENTRY_WITH_METADATA(PluginClass, Version, Author,          \
-                                        Description)                           \
+#define AXON_PLUGIN_ENTRY(PluginClass, Version, Author, Description)           \
     extern "C" {                                                               \
-    axon::ITask *axon_plugin_create() {                                        \
+    axon::IPlugin *axon_plugin_create() {                                      \
         auto *instance = new PluginClass();                                    \
-        auto *plugin = dynamic_cast<axon::IPlugin *>(instance);                \
-        if (plugin) {                                                          \
-            /* Cast to PluginBase to call setPluginMetadata method */          \
-            /* Since instance is a PluginClass which inherits from             \
-             * PluginBase<T>, we can directly call the method */               \
-            instance->setPluginMetadata(Version, Author, Description);         \
-        }                                                                      \
+        instance->setPluginMetadata(Version, Author, Description);             \
         return instance;                                                       \
     }                                                                          \
-    void axon_plugin_destroy(axon::ITask *task) { delete task; }               \
+    void axon_plugin_destroy(axon::IPlugin *plugin) { delete plugin; }         \
     }

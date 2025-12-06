@@ -44,14 +44,17 @@ int main(int argc, char* argv[]) {
 
         std::cout << "Plugin loaded successfully!\n" << std::endl;
 
-        // Create a task from the plugin
-        std::cout << "Creating task from plugin..." << std::endl;
-        axon::ITask* task = loader.create();
+        // Create a plugin instance
+        std::cout << "Creating plugin instance..." << std::endl;
+        axon::IPlugin* plugin = loader.create();
 
-        if (!task) {
-            std::cerr << "Failed to create task from plugin" << std::endl;
+        if (!plugin) {
+            std::cerr << "Failed to create plugin" << std::endl;
             return 1;
         }
+
+        // Get the task interface from the plugin
+        axon::ITask* task = plugin->getTask();
 
         std::cout << "Task created: " << task->getName() << " (ID: " << task->getId() << ")\n" << std::endl;
 
@@ -60,7 +63,7 @@ int main(int argc, char* argv[]) {
         auto initResult = task->initialize();
         if (!initResult) {
             std::cerr << "Task initialization failed" << std::endl;
-            loader.destroy(task);
+            loader.destroy(plugin);
             return 1;
         }
 
@@ -70,7 +73,7 @@ int main(int argc, char* argv[]) {
         if (!startResult) {
             std::cerr << "Task start failed: " << startResult.error().message() << std::endl;
             task->shutdown();
-            loader.destroy(task);
+            loader.destroy(plugin);
             return 1;
         }
 
@@ -97,7 +100,7 @@ int main(int argc, char* argv[]) {
             std::cerr << "ERROR: Plugin does not implement Task<SensorReading>" << std::endl;
             task->stop();
             task->shutdown();
-            loader.destroy(task);
+            loader.destroy(plugin);
             return 1;
         }
 
@@ -133,9 +136,9 @@ int main(int argc, char* argv[]) {
         std::cout << "Shutting down..." << std::endl;
         task->shutdown();
 
-        // Destroy the task
-        std::cout << "Destroying task..." << std::endl;
-        loader.destroy(task);
+        // Destroy the plugin
+        std::cout << "Destroying plugin..." << std::endl;
+        loader.destroy(plugin);
 
         std::cout << "\nSuccess! Typed plugin executed without errors." << std::endl;
         return 0;

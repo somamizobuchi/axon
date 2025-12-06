@@ -24,8 +24,8 @@ using sensor_example::SensorReading;
  *
  * This plugin inherits from PluginBase<SensorReading>, which means:
  * - It processes SensorReading objects from an input queue
- * - Each call to execute() dequeues one SensorReading (if available)
- * - onExecuteTyped() is called with the dequeued data
+ * - onExecute() manually pops data using popInput()
+ * - This allows flexible processing (single item, batch, etc.)
  * - It provides metadata accessible via IPlugin interface
  */
 class SensorPlugin : public axon::PluginBase<SensorReading> {
@@ -42,32 +42,39 @@ protected:
     }
 
     /**
-     * @brief Process a single sensor reading
+     * @brief Execute task implementation
      *
-     * This method is called for each SensorReading dequeued from the input queue.
-     * If the queue is empty, this method is not called (execute() returns success).
+     * Manually pops sensor readings from the input queue and processes them.
+     * This example processes one reading per execute() call, but could be
+     * modified to batch-process multiple readings.
      *
-     * @param reading The sensor reading to process
      * @return true if processing succeeded, false to fail the task
      */
-    bool onExecuteTyped(SensorReading& reading) override {
-        // Validate the reading
-        if (reading.temperature < -50.0f || reading.temperature > 150.0f) {
-            std::cerr << "[" << getName() << "] WARNING: Invalid temperature: "
-                      << reading.temperature << "°C\n";
+    bool onExecute() override {
+        // Try to pop a sensor reading from the queue
+        auto reading = popInput();
+        if (!reading) {
+            // No data available - not an error
+            return true;
         }
 
-        if (reading.humidity < 0.0f || reading.humidity > 100.0f) {
+        // Validate the reading
+        if (reading->temperature < -50.0f || reading->temperature > 150.0f) {
+            std::cerr << "[" << getName() << "] WARNING: Invalid temperature: "
+                      << reading->temperature << "°C\n";
+        }
+
+        if (reading->humidity < 0.0f || reading->humidity > 100.0f) {
             std::cerr << "[" << getName() << "] WARNING: Invalid humidity: "
-                      << reading.humidity << "%\n";
+                      << reading->humidity << "%\n";
         }
 
         // Print the reading
         std::cout << "[" << getName() << "] Sensor Reading:\n"
                   << "    Temperature: " << std::fixed << std::setprecision(2)
-                  << reading.temperature << "°C\n"
-                  << "    Humidity:    " << reading.humidity << "%\n"
-                  << "    Timestamp:   " << reading.timestamp << " μs\n";
+                  << reading->temperature << "°C\n"
+                  << "    Humidity:    " << reading->humidity << "%\n"
+                  << "    Timestamp:   " << reading->timestamp << " μs\n";
 
         return true;
     }
@@ -80,5 +87,5 @@ protected:
 } // anonymous namespace
 
 // Register the plugin with the framework and metadata
-AXON_PLUGIN_ENTRY_WITH_METADATA(SensorPlugin, "2.1.0", "Axon Team",
-                                 "High-precision temperature and humidity sensor processor")
+AXON_PLUGIN_ENTRY(SensorPlugin, "2.1.0", "Axon Team",
+                   "High-precision temperature and humidity sensor processor")

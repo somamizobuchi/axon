@@ -81,16 +81,16 @@ The library is organized around several key abstractions:
 
 2. **Task System** (`include/axon/task.hpp`, `src/task.cpp`)
    - Templated `Task<DataType>` class implementing core lifecycle (ILifecycle)
-   - `Task<void>` specialization for non-data tasks (backward compatible)
+   - `Task<void>` specialization for non-data tasks
    - `Task<T>` for custom data types with type-safe input queuing
    - `PluginBase<DataType>` - Base class for plugins with metadata support (inherits Task<T> + IPlugin)
    - Minimal design: hook methods for custom behavior
      - `Task<void>`: `onInitialize()`, `onExecute()`, `onShutdown()`
-     - `Task<T>`: `onInitialize()`, `onExecuteTyped(T&)`, `onShutdown()`
+     - `Task<T>`: `onInitialize()`, `onExecute()` + manual `popInput()`, `onShutdown()`
    - Thread-safe state machine with atomic operations
    - Auto-generated unique 64-bit IDs (per template specialization)
    - Allows restart from Stopped state
-   - Lock-free SPSC queue for typed data passing: `enqueueInput()`, `hasInputData()`, `inputQueueSize()`
+   - Lock-free SPSC queue for typed data passing: `enqueueInput()`, `popInput()`, `hasInputData()`, `inputQueueSize()`
 
 3. **Thread Execution** (`include/axon/thread.hpp`, `src/thread.cpp`)
    - Non-copyable, non-movable wrapper using C++20 `std::jthread`
@@ -125,11 +125,13 @@ The library is organized around several key abstractions:
 **Templated Task (Task<DataType>):**
 ```
 1. Create Task<CustomType> subclass
-   └─ Override onInitialize(), onExecuteTyped(CustomType&), onShutdown()
+   └─ Override onInitialize(), onExecute(), onShutdown()
+   └─ In onExecute(), call popInput() to manually dequeue data
 2. Enqueue typed data via enqueueInput(data)
-3. execute() automatically dequeues and processes data type-safely
-4. Can also wrap in Thread for autonomous execution
-5. Call initialize() → start() → stop() → shutdown()
+3. execute() calls onExecute(), which pops and processes data as needed
+4. Allows single-item, batch, or custom processing patterns
+5. Can also wrap in Thread for autonomous execution
+6. Call initialize() → start() → stop() → shutdown()
 ```
 
 ## Testing Strategy
@@ -191,9 +193,7 @@ Axon provides a plugin system for creating Task-based plugins as shared librarie
 - **Plugin Header** (`include/axon/plugin.hpp`)
   - `IPlugin` - Interface for plugins with metadata support (version, author, description)
   - `PluginBase<DataType>` - Template base class for plugins (inherits from Task<DataType> + IPlugin)
-  - `AXON_PLUGIN_ENTRY(ClassName)` macro for registration (works with Task<void> or Task<T>)
-  - `AXON_PLUGIN_ENTRY_TYPED(ClassName)` macro for clarity with templated tasks
-  - `AXON_PLUGIN_ENTRY_WITH_METADATA(ClassName, Version, Author, Description)` macro for metadata support
+  - `AXON_PLUGIN_ENTRY(ClassName, Version, Author, Description)` macro for registration (works with Task<void> or Task<T>)
   - `PluginLoader` class for dynamic loading and instance management
   - `PluginException` for error handling
 
@@ -204,16 +204,16 @@ Axon provides a plugin system for creating Task-based plugins as shared librarie
 ### Plugin Examples
 
 - **Non-Templated Example** (`examples/echo_plugin.cpp`)
-  - `Task<void>` subclass for simple processing
+  - `PluginBase<>` (Task<void>) subclass for simple processing
   - Shows onInitialize/onExecute/onShutdown pattern
-  - Uses `AXON_PLUGIN_ENTRY` macro
+  - Uses `AXON_PLUGIN_ENTRY` macro with version, author, and description
   - Build: `axon_add_plugin(echo_plugin SOURCES echo_plugin.cpp)`
 
-- **Templated Example with Metadata** (`examples/sensor_plugin.cpp`)
+- **Templated Example** (`examples/sensor_plugin.cpp`)
   - `PluginBase<SensorReading>` subclass for typed data processing with metadata
   - Custom data struct with temperature, humidity, timestamp
-  - Implements `onExecuteTyped(SensorReading&)` for type-safe processing
-  - Uses `AXON_PLUGIN_ENTRY_WITH_METADATA` macro for version/author/description
+  - Implements `onExecute()` with manual `popInput()` for type-safe processing
+  - Uses `AXON_PLUGIN_ENTRY` macro with version, author, and description
   - Build: `axon_add_plugin(sensor_plugin SOURCES sensor_plugin.cpp)`
 
 - **Plugin Loader Examples**
